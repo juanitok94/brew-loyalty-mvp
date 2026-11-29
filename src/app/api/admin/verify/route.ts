@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyAdminToken } from "@/lib/auth";
+import { authorizeAdmin } from "@/lib/admin-request";
 
 export async function POST(req: NextRequest) {
-  if (!verifyAdminToken(req)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await authorizeAdmin(req);
+  if (!auth.ok) return auth.response;
   return NextResponse.json({ ok: true });
 }

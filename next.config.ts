@@ -4,6 +4,17 @@ const allowedOrigins = process.env.ALLOWED_ORIGINS ?? "https://wavl-guide.vercel
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@lancedb/lancedb"],
+  async redirects() {
+    // Pre-multi-tenant Odds URLs (printed QR codes, bookmarks). Query strings carry over automatically.
+    return [
+      { source: "/", destination: "/odds-cafe", permanent: false },
+      { source: "/admin", destination: "/odds-cafe/admin", permanent: false },
+      { source: "/admin/customer", destination: "/odds-cafe/admin/customer", permanent: false },
+      { source: "/card", destination: "/odds-cafe/card", permanent: false },
+      { source: "/qr", destination: "/odds-cafe/qr", permanent: false },
+      { source: "/terms", destination: "/odds-cafe/terms", permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

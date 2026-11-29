@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { STAMPS_REQUIRED } from "../lib/constants";
+import { useShop } from "@/components/ShopProvider";
 
 export default function HomePage() {
   const router = useRouter();
+  const shop = useShop();
   const [phone, setPhone] = useState("");
   const [firstName, setFirstName] = useState("");
   const [nameError, setNameError] = useState("");
@@ -42,10 +43,10 @@ export default function HomePage() {
       const res = await fetch("/api/stamps", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: digits, name: firstName || undefined }),
+        body: JSON.stringify({ shop: shop.slug, phone: digits, name: firstName || undefined }),
       });
       if (!res.ok) throw new Error("Failed");
-      router.push(`/card?phone=${encodeURIComponent(digits)}`);
+      router.push(`/${shop.slug}/card?phone=${encodeURIComponent(digits)}`);
     } catch {
       setError("Something went wrong. Please try again.");
       setLoading(false);
@@ -58,16 +59,18 @@ export default function HomePage() {
         {/* Logo / Header */}
         <div className="text-center space-y-2">
           <img
-  src="/odds-logo.png"
-  alt="Odds Cafe"
+  src={shop.logoUrl}
+  alt={shop.name}
   className="mx-auto w-24 h-24 object-contain mb-4"
 />
-          <h1 className="text-3xl font-bold tracking-tight text-[#8B1E1E]">
-            Odds Perk Pass Sign-Up
+          <h1 className="text-3xl font-bold tracking-tight text-[var(--heading)]">
+            {shop.signupTitle}
           </h1>
-          <p className="text-base" style={{ color: "var(--brown-light)" }}>
-            West Asheville&apos;s favorite cup
-          </p>
+          {shop.subtitle && (
+            <p className="text-base" style={{ color: "var(--brown-light)" }}>
+              {shop.subtitle}
+            </p>
+          )}
         </div>
 
         {/* Card Teaser */}
@@ -75,12 +78,20 @@ export default function HomePage() {
           className="rounded-2xl p-6 text-center space-y-1"
           style={{ background: "var(--cream)" }}
         >
-          <p className="text-sm font-medium" style={{ color: "var(--brown-light)" }}>
-            Buy {STAMPS_REQUIRED} coffee/tea drinks
-          </p>
-          <p className="text-2xl font-bold text-[#8B1E1E]">
-            Get the 10th FREE
-          </p>
+          {shop.offerHeadline ? (
+            <>
+              <p className="text-sm font-medium" style={{ color: "var(--brown-light)" }}>
+                {shop.offerLine}
+              </p>
+              <p className="text-2xl font-bold text-[var(--heading)]">
+                {shop.offerHeadline}
+              </p>
+            </>
+          ) : (
+            <p className="text-2xl font-bold text-[var(--heading)]">
+              {shop.offerLine}
+            </p>
+          )}
           <p className="text-xs" style={{ color: "var(--brown-light)" }}>
             No app download needed
           </p>
@@ -141,12 +152,12 @@ export default function HomePage() {
               type="checkbox"
               checked={termsAccepted}
               onChange={(e) => setTermsAccepted(e.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#8B1E1E]"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[var(--heading)]"
             />
             <span className="text-sm" style={{ color: "var(--foreground)" }}>
               I agree to the{" "}
               <Link
-                href="/terms"
+                href={`/${shop.slug}/terms`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline"
@@ -165,9 +176,11 @@ export default function HomePage() {
           >
             {loading ? "Loading..." : "See My Card"}
           </button>
-          <p className="text-[14px] text-gray-500 mt-2 text-center">
-            Not valid on smoothies or frappes. One stamp per drink
-          </p>
+          {shop.finePrint && (
+            <p className="text-[14px] text-gray-500 mt-2 text-center">
+              {shop.finePrint}
+            </p>
+          )}
         </form>
       </div>
     </main>

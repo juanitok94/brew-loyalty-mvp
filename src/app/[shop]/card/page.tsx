@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import confetti from "canvas-confetti";
 import { STAMPS_REQUIRED } from "@/lib/constants";
+import { useShop } from "@/components/ShopProvider";
 
 type CustomerData = {
   phone: string;
@@ -15,7 +16,17 @@ type CustomerData = {
 
 const TOTAL = STAMPS_REQUIRED;
 
-function StampCircle({ filled, index }: { filled: boolean; index: number }) {
+function StampCircle({
+  filled,
+  index,
+  glyph,
+  numbered,
+}: {
+  filled: boolean;
+  index: number;
+  glyph: string;
+  numbered: boolean;
+}) {
   return (
     <div
       className={`w-12 h-12 rounded-full flex items-center justify-center text-xl transition-all ${
@@ -27,7 +38,7 @@ function StampCircle({ filled, index }: { filled: boolean; index: number }) {
         animationDelay: `${index * 60}ms`,
       }}
     >
-      {filled ? "☕" : ""}
+      {filled ? glyph : numbered ? <span className="text-sm font-semibold">{index + 1}</span> : ""}
     </div>
   );
 }
@@ -35,29 +46,17 @@ function StampCircle({ filled, index }: { filled: boolean; index: number }) {
 function CardContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const shop = useShop();
+  const home = `/${shop.slug}`;
   const rawPhone = searchParams.get("phone") ?? "";
 
   const [data, setData] = useState<CustomerData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const confettiFired = useRef(false);
-  async function loadCard(phone: string) {
-    const response = await fetch(`/api/stamps?phone=${encodeURIComponent(phone)}`, {
-      cache: "no-store",
-    });
-    const payload = await response.json();
-
-    if (!response.ok) {
-      throw new Error(payload?.error ?? "Failed to load card");
-    }
-
-    setData(payload);
-    setError("");
-  }
-
   useEffect(() => {
     if (!rawPhone) {
-      router.replace("/");
+      router.replace(home);
       return;
     }
 
@@ -65,10 +64,16 @@ function CardContent() {
 
     const refreshCard = async () => {
       try {
-        await loadCard(rawPhone);
-        if (!cancelled) {
-          setLoading(false);
-        }
+        const response = await fetch(
+          `/api/stamps?shop=${encodeURIComponent(shop.slug)}&phone=${encodeURIComponent(rawPhone)}`,
+          { cache: "no-store" },
+        );
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload?.error ?? "Failed to load card");
+        if (cancelled) return;
+        setData(payload);
+        setError("");
+        setLoading(false);
       } catch {
         if (!cancelled) {
           setError("Could not load your card. Please try again.");
@@ -86,7 +91,7 @@ function CardContent() {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [rawPhone, router]);
+  }, [rawPhone, router, shop.slug, home]);
 
   useEffect(() => {
     if (data && data.stamps >= TOTAL && !confettiFired.current) {
@@ -113,7 +118,7 @@ function CardContent() {
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6">
         <p className="text-red-600">{error || "No data found."}</p>
         <button
-          onClick={() => router.push("/")}
+          onClick={() => router.push(home)}
           className="text-sm underline"
           style={{ color: "var(--brown)" }}
         >
@@ -132,12 +137,12 @@ function CardContent() {
         {/* Header */}
         <div className="text-center space-y-1">
           <img
-  src="/odds-logo.png"
-  alt="Odds Cafe"
+  src={shop.logoUrl}
+  alt={shop.name}
   className="mx-auto w-20 h-20 object-contain mb-3"
 />
-          <h1 className="text-2xl font-bold text-[#8B1E1E]">
-            Odds Cafe
+          <h1 className="text-2xl font-bold text-[var(--heading)]">
+            {shop.cardTitle}
           </h1>
           <p className="text-sm" style={{ color: "var(--brown-light)" }}>
             {displayPhone}
@@ -173,14 +178,20 @@ function CardContent() {
         >
           <div className="grid grid-cols-3 gap-3 justify-items-center">
             {Array.from({ length: TOTAL }).map((_, i) => (
-              <StampCircle key={i} filled={i < data.stamps} index={i} />
+              <StampCircle
+                key={i}
+                filled={i < data.stamps}
+                index={i}
+                glyph={shop.stampGlyph}
+                numbered={shop.numberedStamps}
+              />
             ))}
           </div>
           <p className="text-center text-xs mt-4" style={{ color: "var(--brown-light)" }}>
             {data.stamps} / {TOTAL} stamps
           </p>
           <p className="text-center text-xs mt-2" style={{ color: "var(--brown-light)" }}>
-            Not valid on smoothies or frappes. One stamp per drink
+            {shop.finePrint ?? shop.offerLine}
           </p>
         </div>
 
@@ -190,7 +201,7 @@ function CardContent() {
             className="flex-1 rounded-xl p-3 text-center"
             style={{ background: "var(--cream)" }}
           >
-            <p className="text-xl font-bold text-[#8B1E1E]">
+            <p className="text-xl font-bold text-[var(--heading)]">
               {data.stamps}
             </p>
             <p className="text-xs" style={{ color: "var(--brown-light)" }}>
@@ -201,7 +212,7 @@ function CardContent() {
             className="flex-1 rounded-xl p-3 text-center"
             style={{ background: "var(--cream)" }}
           >
-            <p className="text-xl font-bold text-[#8B1E1E]">
+            <p className="text-xl font-bold text-[var(--heading)]">
               {data.redeemed}
             </p>
             <p className="text-xs" style={{ color: "var(--brown-light)" }}>
@@ -215,7 +226,7 @@ function CardContent() {
         </p>
 
         <button
-          onClick={() => router.push("/")}
+          onClick={() => router.push(home)}
           className="w-full text-sm underline"
           style={{ color: "var(--brown-light)" }}
         >

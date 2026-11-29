@@ -1,20 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { redeemReward, normalizePhone } from "@/lib/stamps";
-import { verifyAdminToken } from "@/lib/auth";
+import { authorizeAdmin } from "@/lib/admin-request";
 
 export async function POST(req: NextRequest) {
-  if (!verifyAdminToken(req)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  const body = await req.json();
-  const { phone } = body;
+  const auth = await authorizeAdmin(req);
+  if (!auth.ok) return auth.response;
+  const { phone } = auth.body;
 
-  if (!phone) {
+  if (typeof phone !== "string" || !phone) {
     return NextResponse.json({ error: "phone required" }, { status: 400 });
   }
 
   const normalized = normalizePhone(phone);
-  const customer = await redeemReward(normalized);
+  const customer = await redeemReward(auth.shop.slug, normalized);
   if (!customer) {
     return NextResponse.json({ error: "Not enough stamps to redeem" }, { status: 400 });
   }

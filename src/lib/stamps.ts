@@ -1,18 +1,12 @@
 import { db } from "@/lib/db";
 import { STAMPS_REQUIRED } from "@/lib/constants";
+import { getLoyaltyShop } from "@/lib/shops";
 
 export type CustomerRecord = {
   stamps: number;
   lastVisit: string;
   redeemed: number;
   name: string | null; // display_name from customers table
-};
-
-type ShopRow = {
-  id: string;
-  slug: string;
-  name: string;
-  stamps_required: number;
 };
 
 type CustomerRow = {
@@ -34,8 +28,6 @@ type LoyaltyCardRow = {
   created_at: string;
   updated_at: string;
 };
-
-const DEFAULT_SHOP_SLUG = process.env.NEXT_PUBLIC_SHOP_SLUG ?? "odds-cafe";
 
 export function normalizePhone(raw: string): string {
   const digits = raw.replace(/\D/g, "");
@@ -59,20 +51,6 @@ function toCustomerRecord(card: LoyaltyCardRow, displayName: string | null = nul
     redeemed: card.reward_count,
     name: displayName,
   };
-}
-
-async function getDefaultShop(): Promise<ShopRow> {
-  const { data, error } = await db
-    .from("shops")
-    .select("id, slug, name, stamps_required")
-    .eq("slug", DEFAULT_SHOP_SLUG)
-    .single();
-
-  if (error || !data) {
-    throw new Error(`Default shop not found for slug "${DEFAULT_SHOP_SLUG}"`);
-  }
-
-  return data as ShopRow;
 }
 
 async function findCustomerByPhone(phone: string): Promise<CustomerRow | null> {
@@ -202,8 +180,8 @@ async function logEvent(params: {
   }
 }
 
-export async function getCustomer(phone: string): Promise<CustomerRecord | null> {
-  const shop = await getDefaultShop();
+export async function getCustomer(shopSlug: string, phone: string): Promise<CustomerRecord | null> {
+  const shop = await getLoyaltyShop(shopSlug);
   const customer = await findCustomerByPhone(phone);
 
   if (!customer) {
@@ -223,8 +201,12 @@ export async function getCustomer(phone: string): Promise<CustomerRecord | null>
   return toCustomerRecord(card, customer.display_name); // pass display_name from customers row
 }
 
-export async function upsertCustomer(phone: string, name?: string): Promise<CustomerRecord> {
-  const shop = await getDefaultShop();
+export async function upsertCustomer(
+  shopSlug: string,
+  phone: string,
+  name?: string,
+): Promise<CustomerRecord> {
+  const shop = await getLoyaltyShop(shopSlug);
   let customer = await getOrCreateCustomer(phone, name);
 
   // For returning customers: persist a newly-submitted non-empty name
@@ -243,8 +225,8 @@ export async function upsertCustomer(phone: string, name?: string): Promise<Cust
   return toCustomerRecord(card, customer.display_name);
 }
 
-export async function addStamp(phone: string): Promise<CustomerRecord> {
-  const shop = await getDefaultShop();
+export async function addStamp(shopSlug: string, phone: string): Promise<CustomerRecord> {
+  const shop = await getLoyaltyShop(shopSlug);
   const customer = await getOrCreateCustomer(phone);
   const card = await getOrCreateCard(shop.id, customer.id);
 
@@ -267,8 +249,8 @@ export async function addStamp(phone: string): Promise<CustomerRecord> {
   return toCustomerRecord(updatedCard, customer.display_name);
 }
 
-export async function removeStamp(phone: string): Promise<CustomerRecord | null> {
-  const shop = await getDefaultShop();
+export async function removeStamp(shopSlug: string, phone: string): Promise<CustomerRecord | null> {
+  const shop = await getLoyaltyShop(shopSlug);
   const customer = await findCustomerByPhone(phone);
 
   if (!customer) return null;
@@ -293,8 +275,8 @@ const updatedCard = await updateCard(card.id, {
   return toCustomerRecord(updatedCard, customer.display_name);
 }
 
-export async function redeemReward(phone: string): Promise<CustomerRecord | null> {
-  const shop = await getDefaultShop();
+export async function redeemReward(shopSlug: string, phone: string): Promise<CustomerRecord | null> {
+  const shop = await getLoyaltyShop(shopSlug);
   const customer = await findCustomerByPhone(phone);
 
   if (!customer) {

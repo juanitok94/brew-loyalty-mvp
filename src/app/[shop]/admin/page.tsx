@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useShop } from "@/components/ShopProvider";
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const shop = useShop();
   const [status, setStatus] = useState<"checking" | "ok" | "denied">("checking");
 
   useEffect(() => {
@@ -17,18 +19,19 @@ export default function AdminLoginPage() {
     // Verify token server-side before storing
     fetch("/api/admin/verify", {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ shop: shop.slug }),
     })
       .then((res) => {
         if (res.ok) {
-          sessionStorage.setItem("adminToken", token); // store verified token
-          router.replace(`/admin/customer${window.location.search}`);
+          sessionStorage.setItem(`adminToken:${shop.slug}`, token);
+          router.replace(`/${shop.slug}/admin/customer${window.location.search}`);
         } else {
           setStatus("denied");
         }
       })
       .catch(() => setStatus("denied"));
-  }, [router]);
+  }, [router, shop.slug]);
 
   if (status === "checking") {
     return (

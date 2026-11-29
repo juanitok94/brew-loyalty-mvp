@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { STAMPS_REQUIRED } from "@/lib/constants";
+import { useShop } from "@/components/ShopProvider";
 
 type CustomerData = {
   phone: string;
@@ -22,6 +23,9 @@ function formatDisplay(digits: string) {
 
 export default function AdminCustomerPage() {
   const router = useRouter();
+  const shop = useShop();
+  const adminHome = `/${shop.slug}/admin`;
+  const tokenKey = `adminToken:${shop.slug}`;
   const [token, setToken] = useState("");
   const [last4Input, setLast4Input] = useState("");
   const [phoneInput, setPhoneInput] = useState("");
@@ -35,13 +39,13 @@ export default function AdminCustomerPage() {
   const last4Ref = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const stored = sessionStorage.getItem("adminToken");
+    const stored = sessionStorage.getItem(tokenKey);
     if (!stored) {
-      router.replace(`/admin${window.location.search}`);
+      router.replace(`${adminHome}${window.location.search}`);
       return;
     }
     setToken(stored);
-  }, [router]);
+  }, [router, tokenKey, adminHome]);
 
   useEffect(() => {
     if (token) last4Ref.current?.focus();
@@ -68,10 +72,10 @@ export default function AdminCustomerPage() {
       const res = await fetch("/api/admin/lookup-last4", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ last4: digits }),
+        body: JSON.stringify({ shop: shop.slug, last4: digits }),
       });
 
-      if (res.status === 401) { router.replace(`/admin${window.location.search}`); return; }
+      if (res.status === 401) { router.replace(`${adminHome}${window.location.search}`); return; }
       if (res.status === 404) {
         setError("No customer found. Use full number below to create one.");
         setShowFullInput(true);
@@ -89,7 +93,7 @@ export default function AdminCustomerPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, router]);
+  }, [token, router, shop.slug, adminHome]);
 
   function handleLast4Change(e: React.ChangeEvent<HTMLInputElement>) {
     const digits = e.target.value.replace(/\D/g, "").slice(0, 4);
@@ -119,15 +123,15 @@ export default function AdminCustomerPage() {
       const res = await fetch("/api/admin/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ phone: digits }),
+        body: JSON.stringify({ shop: shop.slug, phone: digits }),
       });
 
-      if (res.status === 401) { router.replace(`/admin${window.location.search}`); return; }
+      if (res.status === 401) { router.replace(`${adminHome}${window.location.search}`); return; }
       if (res.status === 404) {
         const createRes = await fetch("/api/stamps", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone: digits }),
+          body: JSON.stringify({ shop: shop.slug, phone: digits }),
         });
         setCustomer(await createRes.json());
         setMessage("New customer created.");
@@ -162,9 +166,9 @@ export default function AdminCustomerPage() {
       const res = await fetch("/api/admin/stamp", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ phone: customer.phone.replace(/\D/g, "") }),
+        body: JSON.stringify({ shop: shop.slug, phone: customer.phone.replace(/\D/g, "") }),
       });
-      if (res.status === 401) { router.replace(`/admin${window.location.search}`); return; }
+      if (res.status === 401) { router.replace(`${adminHome}${window.location.search}`); return; }
       const data: CustomerData = await res.json();
       setCustomer(data);
       setMessage(
@@ -187,9 +191,9 @@ export default function AdminCustomerPage() {
       const res = await fetch("/api/admin/remove-stamp", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ phone: customer.phone.replace(/\D/g, "") }),
+        body: JSON.stringify({ shop: shop.slug, phone: customer.phone.replace(/\D/g, "") }),
       });
-      if (res.status === 401) { router.replace(`/admin${window.location.search}`); return; }
+      if (res.status === 401) { router.replace(`${adminHome}${window.location.search}`); return; }
       if (!res.ok) { setError((await res.json()).error ?? "Remove stamp failed."); return; }
       const data: CustomerData = await res.json();
       setCustomer(data);
@@ -209,9 +213,9 @@ export default function AdminCustomerPage() {
       const res = await fetch("/api/admin/redeem", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ phone: customer.phone.replace(/\D/g, "") }),
+        body: JSON.stringify({ shop: shop.slug, phone: customer.phone.replace(/\D/g, "") }),
       });
-      if (res.status === 401) { router.replace(`/admin${window.location.search}`); return; }
+      if (res.status === 401) { router.replace(`${adminHome}${window.location.search}`); return; }
       if (!res.ok) { setError((await res.json()).error ?? "Redeem failed."); return; }
       const data: CustomerData = await res.json();
       setCustomer(data);
@@ -234,12 +238,12 @@ export default function AdminCustomerPage() {
         {/* Header */}
         <div className="flex flex-col items-center gap-1.5 text-center">
           <img
-            src="/odds-logo.png"
-            alt="Odds Cafe"
+            src={shop.logoUrl}
+            alt={shop.name}
             className="w-14 h-14 object-contain"
           />
           <h1 className="text-lg font-bold" style={{ color: "var(--brown-dark)" }}>
-            Odds Perk Pass — Barista
+            {shop.baristaTitle}
           </h1>
         </div>
 
@@ -349,7 +353,7 @@ export default function AdminCustomerPage() {
                       color: i < customer.stamps ? "#fff" : "var(--brown-light)",
                     }}
                   >
-                    {i < customer.stamps ? "☕" : ""}
+                    {i < customer.stamps ? shop.stampGlyph : shop.numberedStamps ? i + 1 : ""}
                   </div>
                 ))}
               </div>
@@ -465,7 +469,7 @@ export default function AdminCustomerPage() {
         <div className="pt-2 text-center">
           <button
             type="button"
-            onClick={() => { sessionStorage.removeItem("adminToken"); router.push("/admin"); }}
+            onClick={() => { sessionStorage.removeItem(tokenKey); router.push(adminHome); }}
             className="text-xs underline"
             style={{ color: "var(--brown-light)" }}
           >

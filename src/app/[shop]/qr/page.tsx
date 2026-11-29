@@ -2,27 +2,27 @@
 
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { STAMPS_REQUIRED } from "@/lib/constants";
+import { useShop } from "@/components/ShopProvider";
 
 export default function QRPage() {
+  const shop = useShop();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [url, setUrl] = useState("");
 
   useEffect(() => {
-    const baseUrl = window.location.origin;
-    const target = `${baseUrl}/`;
+    const target = `${window.location.origin}/${shop.slug}`;
     setUrl(target);
     if (canvasRef.current) {
       QRCode.toCanvas(canvasRef.current, target, {
         width: 280,
         margin: 2,
         color: {
-          dark: "#4A3526",
+          dark: shop.primaryColor ?? "#4A3526",
           light: "#FFFFFF",
         },
       });
     }
-  }, []);
+  }, [shop.slug, shop.primaryColor]);
 
   function handlePrint() {
     window.print();
@@ -33,10 +33,10 @@ export default function QRPage() {
       <div className="w-full max-w-xs space-y-6 text-center">
         <div className="space-y-1">
           <h1 className="text-2xl font-bold" style={{ color: "var(--brown-dark)" }}>
-            Odds Cafe
+            {shop.cardTitle}
           </h1>
           <p className="text-sm" style={{ color: "var(--brown-light)" }}>
-            West Asheville, NC
+            {shop.location}
           </p>
         </div>
 
@@ -52,7 +52,7 @@ export default function QRPage() {
             Scan to join our loyalty program
           </p>
           <p className="text-sm" style={{ color: "var(--brown-light)" }}>
-            Buy {STAMPS_REQUIRED} coffees, get 1 FREE
+            {shop.qrOffer}
           </p>
           <p className="text-xs" style={{ color: "var(--stamp-empty)" }}>
             No app download needed
