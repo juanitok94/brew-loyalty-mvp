@@ -47,7 +47,7 @@ function CardContent() {
   const first = customer.name.charAt(0).toUpperCase() + customer.name.slice(1);
 
   return (
-    <main className="flex flex-col items-center px-5 py-8">
+    <main className="flex flex-col items-center px-5 pt-8 pb-32">
       <div className="w-full max-w-sm space-y-5">
         <div className="text-center">
           <p className="hop-display text-3xl" style={{ color: HOP.ink }}>
@@ -85,41 +85,41 @@ function CardContent() {
           Last visit: {customer.lastVisit ?? "not yet"}
         </p>
 
-        {/* Demo-only controls, so the punch flow can be shown on one phone */}
-        <div className="rounded-2xl border-2 border-dashed p-4 space-y-3" style={{ borderColor: HOP.mint }}>
-          <p className="text-center text-xs font-semibold uppercase tracking-widest" style={{ color: HOP.mintDark }}>
-            Demo
-          </p>
-          {ready ? (
-            <button
-              onClick={() => redeem(phone)}
-              className="w-full py-3 rounded-full font-semibold text-white"
-              style={{ background: HOP.navy }}
-            >
-              Redeem the free scoop
-            </button>
-          ) : (
-            <button
-              onClick={() => addPunch(phone)}
-              className="w-full py-3 rounded-full font-semibold text-white"
-              style={{ background: HOP.navy }}
-            >
-              Add a visit (staff punch)
-            </button>
-          )}
-          <Link
-            href="/the-hop/staff"
-            className="block text-center text-sm underline"
-            style={{ color: HOP.script }}
-          >
-            Open the staff screen
-          </Link>
-        </div>
-
         <DemoBadge />
         <button onClick={() => router.push("/the-hop")} className="w-full text-sm text-gray-500 underline">
           ← Back
         </button>
+      </div>
+      {/* Demo-only bar, pinned to the bottom so the whole card stays in view while punching */}
+      <div
+        className="fixed inset-x-0 bottom-0 z-10 border-t-2 border-dashed bg-white/95 px-5 pt-3 backdrop-blur"
+        style={{ borderColor: HOP.mint, paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+      >
+        <div className="mx-auto flex max-w-sm items-center gap-3">
+          <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: HOP.mintDark }}>
+            Demo
+          </span>
+          {ready ? (
+            <button
+              onClick={() => redeem(phone)}
+              className="flex-1 py-3 rounded-full font-semibold text-white"
+              style={{ background: HOP.mintDark }}
+            >
+              Redeem free scoop
+            </button>
+          ) : (
+            <button
+              onClick={() => addPunch(phone)}
+              className="flex-1 py-3 rounded-full font-semibold text-white"
+              style={{ background: HOP.navy }}
+            >
+              + Add a visit
+            </button>
+          )}
+          <Link href="/the-hop/staff" className="text-sm underline" style={{ color: HOP.script }}>
+            Staff
+          </Link>
+        </div>
       </div>
     </main>
   );
