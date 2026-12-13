@@ -40,6 +40,9 @@ export default function HopSignupPage() {
             Ice Cream Club
           </h1>
           <p className="text-base text-gray-600">Your punch card, now on your phone</p>
+          <p className="text-sm italic" style={{ color: HOP.script }}>
+            Local unchained craft dairy &amp; vegan ice cream in WNC
+          </p>
         </div>
 
         <div className="rounded-2xl p-5 text-center space-y-1" style={{ background: HOP.peach }}>
