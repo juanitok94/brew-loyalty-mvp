@@ -1,0 +1,14 @@
+{
+  "name": "High Five Coffee stamp card",
+  "short_name": "High Five",
+  "description": "High Five's stamp card: get stamped 16 times for a free coffee drink",
+  "start_url": "/high-five",
+  "scope": "/high-five",
+  "display": "standalone",
+  "background_color": "#F4EFE6",
+  "theme_color": "#F8B54C",
+  "icons": [
+    { "src": "/high-five/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/high-five/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
