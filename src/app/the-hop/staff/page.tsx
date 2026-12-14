@@ -167,7 +167,7 @@ export default function HopStaffPage() {
             {total > 0 && (
               <button
                 onClick={() => {
-                  if (window.confirm("Clear all demo cards on this phone?")) {
+                  if (window.confirm("Clear the demo cards on this phone? The sample card for John comes back at 4 punches.")) {
                     resetDemo();
                     setLast4("");
                     setPicked(null);

@@ -20,13 +20,29 @@ export type DemoCustomer = {
 
 type Store = Record<string, DemoCustomer>;
 
+// A ready-made card so the staff lookup has something to find on any phone.
+// The number is a made-up 555 number that ends in 1589.
+export const SAMPLE_CARD: DemoCustomer = {
+  phone: "8285551589",
+  name: "John",
+  punches: 4,
+  redeemed: 0,
+  lastVisit: null,
+};
+
 function read(): Store {
   if (typeof window === "undefined") return {};
+  let store: Store;
   try {
-    return JSON.parse(window.localStorage.getItem(KEY) ?? "{}") as Store;
+    store = JSON.parse(window.localStorage.getItem(KEY) ?? "{}") as Store;
   } catch {
-    return {};
+    store = {};
   }
+  if (!store[SAMPLE_CARD.phone]) {
+    store[SAMPLE_CARD.phone] = { ...SAMPLE_CARD };
+    window.localStorage.setItem(KEY, JSON.stringify(store));
+  }
+  return store;
 }
 
 function write(store: Store) {

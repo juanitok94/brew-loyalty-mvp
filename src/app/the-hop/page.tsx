@@ -117,6 +117,10 @@ export default function HopSignupPage() {
         <div className="space-y-3 pt-2">
           <DemoBadge />
           <p className="text-center text-xs">
+            <Link href="/the-hop/card?phone=8285551589" className="underline" style={{ color: HOP.script }}>
+              See a sample card
+            </Link>
+            <span className="mx-2 text-gray-400">·</span>
             <Link href="/the-hop/staff" className="underline" style={{ color: HOP.script }}>
               Staff screen
             </Link>
