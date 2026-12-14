@@ -17,7 +17,7 @@ import {
 
 function Dots({ punches }: { punches: number }) {
   return (
-    <div className="flex flex-wrap justify-center gap-1.5 px-2">
+    <div className="mx-auto flex max-w-[15rem] flex-wrap justify-center gap-1.5">
       {Array.from({ length: PUNCHES_REQUIRED }).map((_, i) => (
         <span
           key={i}

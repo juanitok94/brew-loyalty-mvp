@@ -55,7 +55,7 @@ function Dot({ cx, cy, stamped, index }: { cx: number; cy: number; stamped: bool
     <g>
       <circle cx={cx} cy={cy} r={r} fill={HF.yellow} stroke={HF.ink} strokeWidth={3} />
       {stamped && (
-        <g className="hf-stamp" style={{ transformOrigin: `${cx}px ${cy}px`, animationDelay: `${index * 40}ms` }}>
+        <g className="hf-stamp" style={{ transformOrigin: `${cx}px ${cy}px`, animationDelay: `${Math.min(index, 5) * 30}ms` }}>
           <circle cx={cx} cy={cy} r={r - 5} fill="none" stroke={HF.stamp} strokeWidth={3} strokeDasharray="5 3" />
           <path d={starPath(cx, cy, 15, 10)} fill={HF.stamp} />
           <path
@@ -85,7 +85,7 @@ export function HighFiveCard({ stamps, total = 16 }: { stamps: number; total?: n
   for (let i = 0; i <= 5; i++) {
     grid.push(<line key={`v${i}`} x1={250 + i * 20} y1={0} x2={250 + i * 20} y2={BAND} />);
   }
-  for (let j = 0; j <= 8; j++) {
+  for (let j = 0; j <= 7; j++) {
     grid.push(<line key={`h${j}`} x1={250} y1={j * 20} x2={W} y2={j * 20} />);
   }
   return (
