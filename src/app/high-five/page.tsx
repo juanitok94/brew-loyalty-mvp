@@ -7,6 +7,7 @@ import { Badge, HF } from "./_components/HighFiveCard";
 import { Wordmark } from "./_components/Wordmark";
 import { DemoBadge } from "./_components/DemoBadge";
 import { formatPhone, upsertCustomer } from "./_lib/demo-store";
+import { cardPath } from "./_lib/install-link";
 
 const SHOPS = [
   { street: "190 Broadway", hours: "7-6" },
@@ -34,7 +35,7 @@ export default function HighFiveSignupPage() {
       return;
     }
     upsertCustomer(digits, name.trim());
-    router.push(`/high-five/card?phone=${digits}`);
+    router.push(cardPath(digits, name.trim()));
   }
 
   return (
