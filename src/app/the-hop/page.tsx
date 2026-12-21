@@ -7,6 +7,7 @@ import { HOP } from "./_components/HopCard";
 import { HopLogo } from "./_components/HopLogo";
 import { DemoBadge } from "./_components/DemoBadge";
 import { formatPhone, upsertCustomer } from "./_lib/demo-store";
+import { cardPath } from "./_lib/install-link";
 
 export default function HopSignupPage() {
   const router = useRouter();
@@ -28,7 +29,7 @@ export default function HopSignupPage() {
       return;
     }
     upsertCustomer(digits, name.trim());
-    router.push(`/the-hop/card?phone=${digits}`);
+    router.push(cardPath(digits, name.trim()));
   }
 
   return (
