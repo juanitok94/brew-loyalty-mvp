@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useShop } from "@/components/ShopProvider";
@@ -27,6 +27,21 @@ export default function HomePage() {
     setError("");
   }
 
+  useEffect(() => {
+    // Old card links carried the number (?phone=); use it to fill the form, then drop it from the URL.
+    const fromLink = new URLSearchParams(window.location.search).get("phone")?.replace(/\D/g, "");
+    if (fromLink) {
+      setPhone(formatDisplay(fromLink.slice(-10)));
+      window.history.replaceState(null, "", `/${shop.slug}`);
+    }
+    // Already signed in on this device: go straight to the card.
+    fetch(`/api/card?shop=${encodeURIComponent(shop.slug)}`, { cache: "no-store" })
+      .then((res) => {
+        if (res.ok) router.replace(`/${shop.slug}/card`);
+      })
+      .catch(() => {});
+  }, [router, shop.slug]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (firstName.trim().length < 3) {
@@ -40,17 +55,22 @@ export default function HomePage() {
     }
     setLoading(true);
     try {
-      const res = await fetch("/api/stamps", {
+      const res = await fetch("/api/card", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ shop: shop.slug, phone: digits, name: firstName || undefined }),
+        body: JSON.stringify({ shop: shop.slug, phone: digits, name: firstName }),
       });
-      if (!res.ok) throw new Error("Failed");
-      router.push(`/${shop.slug}/card?phone=${encodeURIComponent(digits)}`);
+      if (res.ok) {
+        router.push(`/${shop.slug}/card`);
+        return;
+      }
+      const payload = await res.json().catch(() => ({}));
+      if (res.status === 403) setNameError(payload.error);
+      else setError(payload.error ?? "Something went wrong. Please try again.");
     } catch {
       setError("Something went wrong. Please try again.");
-      setLoading(false);
     }
+    setLoading(false);
   }
 
   return (

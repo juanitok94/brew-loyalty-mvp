@@ -17,6 +17,7 @@ export type Branding = {
   primaryColor: string | null;
   stampGlyph: string;
   numberedStamps: boolean;
+  stampsRequired: number;
 };
 
 // Odds' shops row has no branding columns set; keep its live look byte-for-byte until it's backfilled.
@@ -38,6 +39,7 @@ function oddsLegacy(shop: ShopRow): Branding {
     primaryColor: null,
     stampGlyph: "☕",
     numberedStamps: false,
+    stampsRequired: shop.stamps_required,
   };
 }
 
@@ -49,7 +51,7 @@ export function toBranding(shop: ShopRow): Branding {
   return {
     slug: shop.slug,
     name: shop.name,
-    logoUrl: shop.logo_url ?? "/icon-192.png",
+    logoUrl: shop.logo_url ?? "/icon-192.png", // set logo_url for every new shop; this file does not exist
     signupTitle: title,
     cardTitle: title,
     baristaTitle: `${shop.name} — Barista`,
@@ -63,5 +65,6 @@ export function toBranding(shop: ShopRow): Branding {
     primaryColor: shop.primary_color,
     stampGlyph: "★",
     numberedStamps: true,
+    stampsRequired: shop.stamps_required,
   };
 }

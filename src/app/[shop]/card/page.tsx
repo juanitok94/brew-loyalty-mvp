@@ -1,20 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, Suspense } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import confetti from "canvas-confetti";
-import { STAMPS_REQUIRED } from "@/lib/constants";
 import { useShop } from "@/components/ShopProvider";
-
-type CustomerData = {
-  phone: string;
-  name: string | null;
-  stamps: number;
-  lastVisit: string;
-  redeemed: number;
-};
-
-const TOTAL = STAMPS_REQUIRED;
+import type { CardView } from "@/lib/stamps";
 
 function StampCircle({
   filled,
@@ -43,20 +33,22 @@ function StampCircle({
   );
 }
 
-function CardContent() {
-  const searchParams = useSearchParams();
+export default function CardPage() {
   const router = useRouter();
   const shop = useShop();
   const home = `/${shop.slug}`;
-  const rawPhone = searchParams.get("phone") ?? "";
+  const TOTAL = shop.stampsRequired;
 
-  const [data, setData] = useState<CustomerData | null>(null);
+  const [data, setData] = useState<CardView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const confettiFired = useRef(false);
   useEffect(() => {
-    if (!rawPhone) {
-      router.replace(home);
+    // Old links put the phone number in the URL. The card now comes from the sign-in cookie,
+    // so hand any such number back to the sign-in form and keep it out of this page.
+    const fromLink = new URLSearchParams(window.location.search).get("phone");
+    if (fromLink) {
+      router.replace(`${home}?phone=${encodeURIComponent(fromLink)}`);
       return;
     }
 
@@ -64,17 +56,21 @@ function CardContent() {
 
     const refreshCard = async () => {
       try {
-        const response = await fetch(
-          `/api/stamps?shop=${encodeURIComponent(shop.slug)}&phone=${encodeURIComponent(rawPhone)}`,
-          { cache: "no-store" },
-        );
-        const payload = await response.json();
-        if (!response.ok) throw new Error(payload?.error ?? "Failed to load card");
+        const response = await fetch(`/api/card?shop=${encodeURIComponent(shop.slug)}`, {
+          cache: "no-store",
+        });
+        if (response.status === 401) {
+          if (!cancelled) router.replace(home);
+          return;
+        }
+        if (!response.ok) throw new Error("Failed to load card");
+        const payload = (await response.json()) as CardView;
         if (cancelled) return;
         setData(payload);
         setError("");
         setLoading(false);
       } catch {
+        // Keep showing the last good card through a brief network blip.
         if (!cancelled) {
           setError("Could not load your card. Please try again.");
           setLoading(false);
@@ -91,7 +87,7 @@ function CardContent() {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [rawPhone, router, shop.slug, home]);
+  }, [router, shop.slug, home]);
 
   useEffect(() => {
     if (data && data.stamps >= TOTAL && !confettiFired.current) {
@@ -103,7 +99,7 @@ function CardContent() {
       );
       return () => clearTimeout(t);
     }
-  }, [data]);
+  }, [data, TOTAL]);
 
   if (loading) {
     return (
@@ -113,7 +109,7 @@ function CardContent() {
     );
   }
 
-  if (error || !data) {
+  if (!data) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6">
         <p className="text-red-600">{error || "No data found."}</p>
@@ -129,7 +125,6 @@ function CardContent() {
   }
 
   const isReady = data.stamps >= TOTAL;
-  const displayPhone = rawPhone.replace(/(\d{3})(\d{3})(\d{4})/, "($1) $2-$3");
 
   return (
     <main className="min-h-screen flex flex-col items-center justify-center px-6 py-12">
@@ -145,7 +140,7 @@ function CardContent() {
             {shop.cardTitle}
           </h1>
           <p className="text-sm" style={{ color: "var(--brown-light)" }}>
-            {displayPhone}
+            Phone ending in {data.last4}
           </p>
         </div>
 
@@ -222,7 +217,7 @@ function CardContent() {
         </div>
 
         <p className="text-center text-xs" style={{ color: "var(--stamp-empty)" }}>
-          Last visit: {data.lastVisit}
+          {data.lastVisit ? `Last visit: ${data.lastVisit}` : "No stamps yet"}
         </p>
 
         <button
@@ -234,17 +229,5 @@ function CardContent() {
         </button>
       </div>
     </main>
-  );
-}
-
-export default function CardPage() {
-  return (
-    <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center">
-        <p style={{ color: "var(--brown-light)" }}>Loading...</p>
-      </div>
-    }>
-      <CardContent />
-    </Suspense>
   );
 }

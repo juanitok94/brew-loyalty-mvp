@@ -2,18 +2,8 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { STAMPS_REQUIRED } from "@/lib/constants";
 import { useShop } from "@/components/ShopProvider";
-
-type CustomerData = {
-  phone: string;
-  stamps: number;
-  lastVisit: string;
-  redeemed: number;
-  name: string | null;
-};
-
-const TOTAL = STAMPS_REQUIRED;
+import type { AdminCardView as CustomerData } from "@/lib/stamps";
 
 function formatDisplay(digits: string) {
   if (digits.length <= 3) return digits;
@@ -26,6 +16,7 @@ export default function AdminCustomerPage() {
   const shop = useShop();
   const adminHome = `/${shop.slug}/admin`;
   const tokenKey = `adminToken:${shop.slug}`;
+  const TOTAL = shop.stampsRequired;
   const [token, setToken] = useState("");
   const [last4Input, setLast4Input] = useState("");
   const [phoneInput, setPhoneInput] = useState("");
@@ -41,7 +32,7 @@ export default function AdminCustomerPage() {
   useEffect(() => {
     const stored = sessionStorage.getItem(tokenKey);
     if (!stored) {
-      router.replace(`${adminHome}${window.location.search}`);
+      router.replace(`${adminHome}${window.location.search}`); // passes a ?token= through to be checked
       return;
     }
     setToken(stored);
@@ -75,7 +66,7 @@ export default function AdminCustomerPage() {
         body: JSON.stringify({ shop: shop.slug, last4: digits }),
       });
 
-      if (res.status === 401) { router.replace(`${adminHome}${window.location.search}`); return; }
+      if (res.status === 401) { router.replace(adminHome); return; }
       if (res.status === 404) {
         setError("No customer found. Use full number below to create one.");
         setShowFullInput(true);
@@ -126,15 +117,18 @@ export default function AdminCustomerPage() {
         body: JSON.stringify({ shop: shop.slug, phone: digits }),
       });
 
-      if (res.status === 401) { router.replace(`${adminHome}${window.location.search}`); return; }
+      if (res.status === 401) { router.replace(adminHome); return; }
       if (res.status === 404) {
-        const createRes = await fetch("/api/stamps", {
+        const createRes = await fetch("/api/admin/lookup", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ shop: shop.slug, phone: digits }),
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ shop: shop.slug, phone: digits, create: true }),
         });
+        if (!createRes.ok) { setError("Could not create the customer."); return; }
         setCustomer(await createRes.json());
         setMessage("New customer created.");
+      } else if (!res.ok) {
+        setError("Lookup failed.");
       } else {
         setCustomer(await res.json());
       }
@@ -158,77 +152,46 @@ export default function AdminCustomerPage() {
     void loadCustomerByDigits(phoneInput.replace(/\D/g, ""));
   }
 
-  async function addStamp() {
-    if (!customer) return;
+  // Stamp, remove a stamp or redeem. The server refuses a full card, an empty card,
+  // and a card that changed on another device since it was looked up.
+  async function act(action: "stamp" | "remove-stamp" | "redeem", fallbackError: string) {
+    if (!customer || actionLoading) return;
     setActionLoading(true);
     setMessage("");
+    setError("");
     try {
-      const res = await fetch("/api/admin/stamp", {
+      const res = await fetch(`/api/admin/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ shop: shop.slug, phone: customer.phone.replace(/\D/g, "") }),
+        body: JSON.stringify({ shop: shop.slug, phone: customer.phone }),
       });
-      if (res.status === 401) { router.replace(`${adminHome}${window.location.search}`); return; }
-      const data: CustomerData = await res.json();
+      if (res.status === 401) { router.replace(adminHome); return; }
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) { setError(payload.error ?? fallbackError); return; }
+      const data = payload as CustomerData;
       setCustomer(data);
       setMessage(
-        data.stamps >= TOTAL
-          ? `Stamp added — ${data.stamps} / ${TOTAL} — Reward ready!`
-          : `Stamp added — ${data.stamps} / ${TOTAL} stamps`
+        action === "redeem"
+          ? "Reward redeemed — card reset to 0 stamps."
+          : action === "remove-stamp"
+            ? `Stamp removed — ${data.stamps} / ${TOTAL} stamps`
+            : data.stamps >= TOTAL
+              ? `Stamp added — ${data.stamps} / ${TOTAL} — Reward ready!`
+              : `Stamp added — ${data.stamps} / ${TOTAL} stamps`,
       );
     } catch {
-      setError("Failed to add stamp.");
+      setError(fallbackError);
     } finally {
       setActionLoading(false);
     }
   }
 
-  async function removeStamp() {
-    if (!customer) return;
-    setActionLoading(true);
-    setMessage("");
-    try {
-      const res = await fetch("/api/admin/remove-stamp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ shop: shop.slug, phone: customer.phone.replace(/\D/g, "") }),
-      });
-      if (res.status === 401) { router.replace(`${adminHome}${window.location.search}`); return; }
-      if (!res.ok) { setError((await res.json()).error ?? "Remove stamp failed."); return; }
-      const data: CustomerData = await res.json();
-      setCustomer(data);
-      setMessage(`Stamp removed — ${data.stamps} / ${TOTAL} stamps`);
-    } catch {
-      setError("Failed to remove stamp.");
-    } finally {
-      setActionLoading(false);
-    }
-  }
-
-  async function redeemReward() {
-    if (!customer) return;
-    setActionLoading(true);
-    setMessage("");
-    try {
-      const res = await fetch("/api/admin/redeem", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ shop: shop.slug, phone: customer.phone.replace(/\D/g, "") }),
-      });
-      if (res.status === 401) { router.replace(`${adminHome}${window.location.search}`); return; }
-      if (!res.ok) { setError((await res.json()).error ?? "Redeem failed."); return; }
-      const data: CustomerData = await res.json();
-      setCustomer(data);
-      setMessage("Reward redeemed — card reset to 0 stamps.");
-    } catch {
-      setError("Failed to redeem.");
-    } finally {
-      setActionLoading(false);
-    }
-  }
+  const addStamp = () => act("stamp", "Failed to add stamp.");
+  const removeStamp = () => act("remove-stamp", "Failed to remove stamp.");
+  const redeemReward = () => act("redeem", "Failed to redeem.");
 
   const isReady = customer && customer.stamps >= TOTAL;
-  const last4 = customer?.phone.slice(-4) ?? "";
+  const last4 = customer?.last4 ?? "";
   const displayName = customer?.name ?? "Loyalty Customer";
 
   return (
@@ -295,7 +258,6 @@ export default function AdminCustomerPage() {
               Multiple matches — tap the right customer:
             </p>
             {collisions.map((c) => {
-              const formatted = c.phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3");
               const namePart = c.name ?? "Loyalty Customer";
               return (
                 <button
@@ -304,7 +266,7 @@ export default function AdminCustomerPage() {
                   className="w-full text-left px-4 py-3 rounded-xl font-medium text-sm"
                   style={{ background: "var(--cream)", color: "var(--brown-dark)" }}
                 >
-                  {namePart} — {formatted} — {c.stamps} / {TOTAL} stamps
+                  {namePart} — ends in {c.last4} — {c.stamps} / {TOTAL} stamps
                 </button>
               );
             })}
@@ -326,7 +288,7 @@ export default function AdminCustomerPage() {
                 Phone ending in {last4}
               </p>
               <p className="text-xs" style={{ color: "var(--brown-light)" }}>
-                Last visit: {customer.lastVisit} · {customer.redeemed} free drink{customer.redeemed !== 1 ? "s" : ""} earned
+                Last visit: {customer.lastVisit ?? "none yet"} · {customer.redeemed} free drink{customer.redeemed !== 1 ? "s" : ""} earned
               </p>
             </div>
 

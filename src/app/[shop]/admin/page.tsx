@@ -25,7 +25,8 @@ export default function AdminLoginPage() {
       .then((res) => {
         if (res.ok) {
           sessionStorage.setItem(`adminToken:${shop.slug}`, token);
-          router.replace(`/${shop.slug}/admin/customer${window.location.search}`);
+          // Replacing the history entry also drops the token from the address bar.
+          router.replace(`/${shop.slug}/admin/customer`);
         } else {
           setStatus("denied");
         }

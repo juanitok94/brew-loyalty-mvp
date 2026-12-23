@@ -30,6 +30,19 @@ First live pilot: Odds Cafe, West Asheville (Audrie).
 - Dynamite Roasting (mvp-3): repo exists, parked pending Odds validation
 - Bad Manners: cold prospect, not started
 
+## How customers and baristas get in (since branch review/hardening)
+- Customer: phone + nickname on `/{shop}`. A new number is registered; a number with no nickname
+  takes the one typed; otherwise the nickname must match (case-insensitive). On success the server
+  sets a signed httpOnly cookie (`bl_card`, holds the customer id). `/{shop}/card` reads the card
+  from that cookie via `GET /api/card`. No phone number in any URL; no endpoint returns a card for a
+  typed number.
+- Barista: `/{shop}/admin?token=…` → token checked by `POST /api/admin/verify` → kept in
+  sessionStorage. All barista actions go through `POST /api/admin/[action]`
+  (verify, lookup, lookup-last4, stamp, remove-stamp, redeem). Only these give stamps.
+- Server enforces: no stamp past `stamps_required`, no redeem before it, and a card that changed
+  since it was read is refused (409) instead of double-stamping.
+- All data access goes through `src/lib/stamps.ts`, with the server-only secret key.
+
 ## Signup form requirements
 - Nickname required (min 3 chars) — used for display and identity
 - T&C checkbox required before submitting

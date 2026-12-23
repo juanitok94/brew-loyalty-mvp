@@ -1,9 +1,6 @@
 import type { NextConfig } from "next";
 
-const allowedOrigins = process.env.ALLOWED_ORIGINS ?? "https://wavl-guide.vercel.app";
-
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["@lancedb/lancedb"],
   async redirects() {
     // Pre-multi-tenant Odds URLs (printed QR codes, bookmarks). Query strings carry over automatically.
     return [
@@ -16,13 +13,14 @@ const nextConfig: NextConfig = {
     ];
   },
   async headers() {
+    // Same-origin referrer keeps the barista ?token= from leaking to other sites.
     return [
       {
-        source: "/api/passport/:path*",
+        source: "/:path*",
         headers: [
-          { key: "Access-Control-Allow-Origin", value: allowedOrigins },
-          { key: "Access-Control-Allow-Methods", value: "GET,POST,OPTIONS" },
-          { key: "Access-Control-Allow-Headers", value: "Content-Type" },
+          { key: "Referrer-Policy", value: "same-origin" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
         ],
       },
     ];

@@ -9,7 +9,6 @@ export const metadata: Metadata = {
     description: "Your digital loyalty stamp card for Odds Cafe, West Asheville NC",
     images: ["/odds-logo.png"],
   },
-  manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
@@ -31,9 +30,6 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <head>
-        <link rel="apple-touch-icon" href="/icon-192.png" />
-      </head>
       <body className="min-h-screen" style={{ background: "var(--background)" }}>
         {children}
       </body>

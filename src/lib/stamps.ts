@@ -1,309 +1,270 @@
+// The only place that reads or writes loyalty data. Every function is scoped to one shop.
 import { db } from "@/lib/db";
-import { STAMPS_REQUIRED } from "@/lib/constants";
-import { getLoyaltyShop } from "@/lib/shops";
+import type { ShopRow } from "@/lib/shops";
 
-export type CustomerRecord = {
+export type CardView = {
+  name: string | null;
+  last4: string;
   stamps: number;
-  lastVisit: string;
   redeemed: number;
-  name: string | null; // display_name from customers table
+  lastVisit: string | null; // YYYY-MM-DD of the last stamp, null if none yet
 };
 
-type CustomerRow = {
-  id: string;
-  phone: string;
-  display_name: string | null;
-  created_at: string;
-  updated_at: string;
+// Barista screens also need the full number to act on the card.
+export type AdminCardView = CardView & { phone: string };
+
+type Customer = { id: string; phone: string; display_name: string | null };
+type Card = { id: string; stamp_count: number; reward_count: number; last_stamp_at: string | null };
+type CardUpdates = Partial<Pick<Card, "stamp_count" | "reward_count" | "last_stamp_at">> & {
+  last_redeem_at?: string;
 };
 
-type LoyaltyCardRow = {
-  id: string;
-  shop_id: string;
-  customer_id: string;
-  stamp_count: number;
-  reward_count: number;
-  last_stamp_at: string | null;
-  last_redeem_at: string | null;
-  created_at: string;
-  updated_at: string;
-};
+const CARD_COLUMNS = "id, stamp_count, reward_count, last_stamp_at";
 
-export function normalizePhone(raw: string): string {
+/** US numbers only, stored as E.164 (+1XXXXXXXXXX). Returns null for anything else. */
+export function normalizePhone(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
   const digits = raw.replace(/\D/g, "");
   if (digits.length === 10) return `+1${digits}`;
   if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
-  return `+${digits}`;
+  return null;
 }
 
-function todayString(): string {
-  return new Date().toISOString().split("T")[0];
+/** Trimmed nickname, 3 to 40 characters, or null. */
+export function cleanNickname(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const name = raw.trim().replace(/\s+/g, " ");
+  return name.length >= 3 && name.length <= 40 ? name : null;
 }
 
-function isoNow(): string {
-  return new Date().toISOString();
+function sameNickname(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
-function toCustomerRecord(card: LoyaltyCardRow, displayName: string | null = null): CustomerRecord {
+function toView(customer: Customer, card: Card | null): AdminCardView {
   return {
-    stamps: card.stamp_count,
-    lastVisit: card.last_stamp_at ? card.last_stamp_at.split("T")[0] : todayString(),
-    redeemed: card.reward_count,
-    name: displayName,
+    phone: customer.phone,
+    name: customer.display_name,
+    last4: customer.phone.slice(-4),
+    stamps: card?.stamp_count ?? 0,
+    redeemed: card?.reward_count ?? 0,
+    lastVisit: card?.last_stamp_at ? card.last_stamp_at.slice(0, 10) : null,
   };
 }
 
-async function findCustomerByPhone(phone: string): Promise<CustomerRow | null> {
-  const normalizedPhone = normalizePhone(phone);
+function publicView({ phone: _phone, ...rest }: AdminCardView): CardView {
+  return rest;
+}
 
+async function findCustomer(column: "id" | "phone", value: string): Promise<Customer | null> {
   const { data, error } = await db
     .from("customers")
-    .select("id, phone, display_name, created_at, updated_at")
-    .eq("phone", normalizedPhone)
+    .select("id, phone, display_name")
+    .eq(column, value)
     .maybeSingle();
-
-  if (error) {
-    throw new Error(`Failed to find customer: ${error.message}`);
-  }
-
-  return (data as CustomerRow | null) ?? null;
+  if (error) throw new Error(`Failed to find customer: ${error.message}`);
+  return (data as Customer | null) ?? null;
 }
 
-async function createCustomer(phone: string, name?: string): Promise<CustomerRow> {
-  const normalizedPhone = normalizePhone(phone);
-
+async function createCustomer(phone: string, name: string | null): Promise<Customer> {
   const { data, error } = await db
     .from("customers")
-    .insert({ phone: normalizedPhone, display_name: name ?? null })
-    .select("id, phone, display_name, created_at, updated_at")
+    .insert({ phone, display_name: name })
+    .select("id, phone, display_name")
     .single();
-
-  if (error || !data) {
-    throw new Error(`Failed to create customer: ${error?.message ?? "Unknown error"}`);
-  }
-
-  return data as CustomerRow;
+  if (!error && data) return data as Customer;
+  // Two sign-ups for the same number at once: read back the row that won.
+  const existing = await findCustomer("phone", phone);
+  if (existing) return existing;
+  throw new Error(`Failed to create customer: ${error?.message ?? "unknown error"}`);
 }
 
-async function findLoyaltyCard(shopId: string, customerId: string): Promise<LoyaltyCardRow | null> {
+async function findCard(shop: ShopRow, customerId: string): Promise<Card | null> {
   const { data, error } = await db
     .from("loyalty_cards")
-    .select(
-      "id, shop_id, customer_id, stamp_count, reward_count, last_stamp_at, last_redeem_at, created_at, updated_at",
-    )
-    .eq("shop_id", shopId)
+    .select(CARD_COLUMNS)
+    .eq("shop_id", shop.id)
     .eq("customer_id", customerId)
     .maybeSingle();
-
-  if (error) {
-    throw new Error(`Failed to find loyalty card: ${error.message}`);
-  }
-
-  return (data as LoyaltyCardRow | null) ?? null;
+  if (error) throw new Error(`Failed to find loyalty card: ${error.message}`);
+  return (data as Card | null) ?? null;
 }
 
-async function createLoyaltyCard(shopId: string, customerId: string): Promise<LoyaltyCardRow> {
+async function getOrCreateCard(shop: ShopRow, customerId: string): Promise<Card> {
+  const existing = await findCard(shop, customerId);
+  if (existing) return existing;
   const { data, error } = await db
     .from("loyalty_cards")
-    .insert({
-      shop_id: shopId,
-      customer_id: customerId,
-      stamp_count: 0,
-      reward_count: 0,
-    })
-    .select(
-      "id, shop_id, customer_id, stamp_count, reward_count, last_stamp_at, last_redeem_at, created_at, updated_at",
-    )
+    .insert({ shop_id: shop.id, customer_id: customerId, stamp_count: 0, reward_count: 0 })
+    .select(CARD_COLUMNS)
     .single();
-
-  if (error || !data) {
-    throw new Error(`Failed to create loyalty card: ${error?.message ?? "Unknown error"}`);
-  }
-
-  return data as LoyaltyCardRow;
+  if (!error && data) return data as Card;
+  const raced = await findCard(shop, customerId);
+  if (raced) return raced;
+  throw new Error(`Failed to create loyalty card: ${error?.message ?? "unknown error"}`);
 }
 
-async function getOrCreateCustomer(phone: string, name?: string): Promise<CustomerRow> {
-  const existing = await findCustomerByPhone(phone);
-  if (existing) return existing;
-  return createCustomer(phone, name);
-}
-
-async function getOrCreateCard(shopId: string, customerId: string): Promise<LoyaltyCardRow> {
-  const existing = await findLoyaltyCard(shopId, customerId);
-  if (existing) return existing;
-  return createLoyaltyCard(shopId, customerId);
-}
-
-async function updateCard(
-  cardId: string,
-  updates: Partial<
-    Pick<LoyaltyCardRow, "stamp_count" | "reward_count" | "last_stamp_at" | "last_redeem_at">
-  >,
-): Promise<LoyaltyCardRow> {
+/**
+ * Writes the card only if its stamp count is still what we read, so two taps or two devices
+ * can never lose or double a stamp. Returns null if someone else changed it first.
+ */
+async function updateCardIfUnchanged(card: Card, updates: CardUpdates): Promise<Card | null> {
   const { data, error } = await db
     .from("loyalty_cards")
     .update(updates)
-    .eq("id", cardId)
-    .select(
-      "id, shop_id, customer_id, stamp_count, reward_count, last_stamp_at, last_redeem_at, created_at, updated_at",
-    )
-    .single();
-
-  if (error || !data) {
-    throw new Error(`Failed to update loyalty card: ${error?.message ?? "Unknown error"}`);
-  }
-
-  return data as LoyaltyCardRow;
+    .eq("id", card.id)
+    .eq("stamp_count", card.stamp_count)
+    .select(CARD_COLUMNS)
+    .maybeSingle();
+  if (error) throw new Error(`Failed to update loyalty card: ${error.message}`);
+  return (data as Card | null) ?? null;
 }
 
-async function logEvent(params: {
-  shopId: string;
-  customerId: string;
-  loyaltyCardId: string;
-  eventType: "stamp_added" | "stamp_removed" | "reward_redeemed";
-  stampDelta: number;
-  note?: string;
-}): Promise<void> {
+// Logging must never fail the stamp itself: a 500 after a saved stamp makes the barista tap again.
+async function logEvent(
+  shop: ShopRow,
+  customer: Customer,
+  card: Card,
+  eventType: "stamp_added" | "reward_redeemed",
+  stampDelta: number,
+  note?: string,
+): Promise<void> {
   const { error } = await db.from("stamp_events").insert({
-    shop_id: params.shopId,
-    customer_id: params.customerId,
-    loyalty_card_id: params.loyaltyCardId,
-    event_type: params.eventType,
-    stamp_delta: params.stampDelta,
-    note: params.note ?? null,
-    created_at: isoNow(),
+    shop_id: shop.id,
+    customer_id: customer.id,
+    loyalty_card_id: card.id,
+    event_type: eventType,
+    stamp_delta: stampDelta,
+    note: note ?? null,
   });
-
-  if (error) {
-    throw new Error(`Failed to log stamp event: ${error.message}`);
-  }
+  if (error) console.error(`stamp_events insert failed: ${error.message}`);
 }
 
-export async function getCustomer(shopSlug: string, phone: string): Promise<CustomerRecord | null> {
-  const shop = await getLoyaltyShop(shopSlug);
-  const customer = await findCustomerByPhone(phone);
+// ─── Customer side ────────────────────────────────────────────────────────────
+
+export type SignInResult =
+  | { ok: true; customerId: string; card: CardView }
+  | { ok: false; reason: "name_mismatch" };
+
+/**
+ * Phone + nickname is the customer's identity. A new number is registered with the nickname;
+ * a number with no nickname yet takes this one; otherwise the nickname must match.
+ * A different nickname never overwrites the stored one and never reveals the card.
+ */
+export async function signIn(shop: ShopRow, phone: string, nickname: string): Promise<SignInResult> {
+  let customer = await findCustomer("phone", phone);
 
   if (!customer) {
-    return null;
-  }
-
-  const card = await findLoyaltyCard(shop.id, customer.id);
-  if (!card) {
-    return {
-      stamps: 0,
-      lastVisit: todayString(),
-      redeemed: 0,
-      name: customer.display_name, // include display_name even when no card yet
-    };
-  }
-
-  return toCustomerRecord(card, customer.display_name); // pass display_name from customers row
-}
-
-export async function upsertCustomer(
-  shopSlug: string,
-  phone: string,
-  name?: string,
-): Promise<CustomerRecord> {
-  const shop = await getLoyaltyShop(shopSlug);
-  let customer = await getOrCreateCustomer(phone, name);
-
-  // For returning customers: persist a newly-submitted non-empty name
-  if (name?.trim() && customer.display_name !== name.trim()) {
-    const trimmed = name.trim();
-    const { data } = await db
+    customer = await createCustomer(phone, nickname);
+  } else if (!customer.display_name) {
+    const { error } = await db
       .from("customers")
-      .update({ display_name: trimmed })
+      .update({ display_name: nickname })
       .eq("id", customer.id)
-      .select("id, phone, display_name, created_at, updated_at")
-      .single();
-    if (data) customer = data as CustomerRow;
+      .is("display_name", null);
+    if (error) throw new Error(`Failed to save nickname: ${error.message}`);
+    customer = await findCustomer("id", customer.id);
+    if (!customer) throw new Error("Customer disappeared during sign-in");
   }
 
-  const card = await getOrCreateCard(shop.id, customer.id);
-  return toCustomerRecord(card, customer.display_name);
+  if (!customer.display_name || !sameNickname(customer.display_name, nickname)) {
+    return { ok: false, reason: "name_mismatch" };
+  }
+
+  const card = await getOrCreateCard(shop, customer.id);
+  return { ok: true, customerId: customer.id, card: publicView(toView(customer, card)) };
 }
 
-export async function addStamp(shopSlug: string, phone: string): Promise<CustomerRecord> {
-  const shop = await getLoyaltyShop(shopSlug);
-  const customer = await getOrCreateCustomer(phone);
-  const card = await getOrCreateCard(shop.id, customer.id);
-
-  const now = isoNow();
-
-  const updatedCard = await updateCard(card.id, {
-    stamp_count: card.stamp_count + 1,
-    reward_count: card.reward_count,
-    last_stamp_at: now,
-  });
-
-  await logEvent({
-    shopId: shop.id,
-    customerId: customer.id,
-    loyaltyCardId: card.id,
-    eventType: "stamp_added",
-    stampDelta: 1,
-  });
-
-  return toCustomerRecord(updatedCard, customer.display_name);
-}
-
-export async function removeStamp(shopSlug: string, phone: string): Promise<CustomerRecord | null> {
-  const shop = await getLoyaltyShop(shopSlug);
-  const customer = await findCustomerByPhone(phone);
-
+/** Read-only: the signed-in customer's card at this shop. Never creates rows. */
+export async function getCardForCustomer(shop: ShopRow, customerId: string): Promise<CardView | null> {
+  const customer = await findCustomer("id", customerId);
   if (!customer) return null;
-
-  const card = await findLoyaltyCard(shop.id, customer.id);
-  if (!card || card.stamp_count <= 0) return null;
-
-const updatedCard = await updateCard(card.id, {
-  stamp_count: Math.max(0, card.stamp_count - 1),
-  last_stamp_at: isoNow(),
-});
-
- await logEvent({
-  shopId: shop.id,
-  customerId: customer.id,
-  loyaltyCardId: card.id,
-  eventType: "stamp_added",
-  stampDelta: -1,
-  note: "admin_correction",
-});
-
-  return toCustomerRecord(updatedCard, customer.display_name);
+  return publicView(toView(customer, await findCard(shop, customer.id)));
 }
 
-export async function redeemReward(shopSlug: string, phone: string): Promise<CustomerRecord | null> {
-  const shop = await getLoyaltyShop(shopSlug);
-  const customer = await findCustomerByPhone(phone);
+// ─── Barista side (callers must check the admin token first) ─────────────────
 
+/** Finds a customer by full number. With create, registers the number and a card at this shop. */
+export async function adminLookup(
+  shop: ShopRow,
+  phone: string,
+  create: boolean,
+): Promise<AdminCardView | null> {
+  let customer = await findCustomer("phone", phone);
   if (!customer) {
-    return null;
+    if (!create) return null;
+    customer = await createCustomer(phone, null);
   }
+  const card = create ? await getOrCreateCard(shop, customer.id) : await findCard(shop, customer.id);
+  return toView(customer, card);
+}
 
-  const card = await findLoyaltyCard(shop.id, customer.id);
+/** This shop's cardholders whose number ends in last4. */
+export async function adminLookupLast4(shop: ShopRow, last4: string): Promise<AdminCardView[]> {
+  const { data, error } = await db
+    .from("loyalty_cards")
+    .select(`${CARD_COLUMNS}, customers!inner(id, phone, display_name)`)
+    .eq("shop_id", shop.id)
+    .like("customers.phone", `%${last4}`);
+  if (error) throw new Error(`Lookup failed: ${error.message}`);
+  return ((data ?? []) as unknown as (Card & { customers: Customer })[]).map((row) =>
+    toView(row.customers, row),
+  );
+}
 
-  if (!card || card.stamp_count < STAMPS_REQUIRED) {
-    return null;
+export type ChangeResult =
+  | { ok: true; card: AdminCardView }
+  | { ok: false; status: 404 | 409; error: string };
+
+type Plan =
+  | { error: string }
+  | { updates: CardUpdates; event: "stamp_added" | "reward_redeemed"; delta: number; note?: string };
+
+async function changeCard(shop: ShopRow, phone: string, plan: (card: Card) => Plan): Promise<ChangeResult> {
+  const customer = await findCustomer("phone", phone);
+  if (!customer) return { ok: false, status: 404, error: "Customer not found" };
+  const card = await getOrCreateCard(shop, customer.id);
+
+  const step = plan(card);
+  if ("error" in step) return { ok: false, status: 409, error: step.error };
+
+  const updated = await updateCardIfUnchanged(card, step.updates);
+  if (!updated) {
+    return { ok: false, status: 409, error: "This card just changed on another device. Look it up again." };
   }
+  await logEvent(shop, customer, card, step.event, step.delta, step.note);
+  return { ok: true, card: toView(customer, updated) };
+}
 
-  const now = isoNow();
+export function addStamp(shop: ShopRow, phone: string): Promise<ChangeResult> {
+  return changeCard(shop, phone, (card) =>
+    card.stamp_count >= shop.stamps_required
+      ? { error: "The card is full. Redeem the reward first." }
+      : {
+          updates: { stamp_count: card.stamp_count + 1, last_stamp_at: new Date().toISOString() },
+          event: "stamp_added",
+          delta: 1,
+        },
+  );
+}
 
-  const updatedCard = await updateCard(card.id, {
-    stamp_count: 0,
-    reward_count: card.reward_count + 1,
-    last_redeem_at: now,
-  });
+export function removeStamp(shop: ShopRow, phone: string): Promise<ChangeResult> {
+  // Logged as stamp_added with delta -1 and an admin_correction note, as the live data already is.
+  return changeCard(shop, phone, (card) =>
+    card.stamp_count <= 0
+      ? { error: "There are no stamps to remove." }
+      : { updates: { stamp_count: card.stamp_count - 1 }, event: "stamp_added", delta: -1, note: "admin_correction" },
+  );
+}
 
-  await logEvent({
-    shopId: shop.id,
-    customerId: customer.id,
-    loyaltyCardId: card.id,
-    eventType: "reward_redeemed",
-    stampDelta: -card.stamp_count,
-  });
-
-  return toCustomerRecord(updatedCard, customer.display_name);
+export function redeemReward(shop: ShopRow, phone: string): Promise<ChangeResult> {
+  return changeCard(shop, phone, (card) =>
+    card.stamp_count < shop.stamps_required
+      ? { error: "Not enough stamps to redeem." }
+      : {
+          updates: { stamp_count: 0, reward_count: card.reward_count + 1, last_redeem_at: new Date().toISOString() },
+          event: "reward_redeemed",
+          delta: -card.stamp_count,
+        },
+  );
 }

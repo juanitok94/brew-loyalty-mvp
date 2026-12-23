@@ -21,6 +21,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     openGraph: { title, description, images: [b.logoUrl] },
+    manifest: `/${b.slug}/app-manifest`,
+    icons: { apple: b.logoUrl },
     appleWebApp: { capable: true, statusBarStyle: "default", title: b.name },
   };
 }
