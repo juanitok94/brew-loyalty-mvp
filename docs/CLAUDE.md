@@ -19,20 +19,20 @@ MVP live and demoed. Post-MVP. NDA in progress with Odd's Cafe (West Asheville N
 
 ## Stack
 - Next.js 15 / TypeScript / Tailwind CSS 4 / PWA
-- **Data: LanceDB** (not Vercel KV — see DECISIONS.md)
+- **Data: Supabase Postgres** (LanceDB was removed; see root CLAUDE.md)
 - All data access via `src/lib/stamps.ts` only
 
 ## Critical Numbers
 - Stamp target: **9**
 - Polling interval: **5 seconds**
 - QR encodes: **full URL**
-- Auth: `ODDS_ADMIN_PASSWORD` env var (writes only)
+- Auth: barista token per shop (`shop_admins`, bcrypt); Odds also accepts `ODDS_ADMIN_TOKEN`
 
 ## Key Files
 ```
-src/lib/stamps.ts       ← only entry point to LanceDB. touch this first.
-src/app/page.tsx        ← customer card (polling lives here)
-src/app/admin/page.tsx  ← barista stamp UI
+src/lib/stamps.ts       ← only entry point to the database. touch this first.
+src/app/[shop]/card/page.tsx           ← customer card (polling lives here)
+src/app/[shop]/admin/customer/page.tsx ← barista stamp UI
 ```
 
 ## Rules
