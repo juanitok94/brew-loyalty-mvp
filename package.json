@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "generate:qr": "node scripts/generate-barista-qr.mjs"
+    "generate:qr": "node scripts/generate-barista-qr.mjs",
+    "test": "node --experimental-strip-types --import ./tests/register.mjs --test tests/stamps.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.103.3",
